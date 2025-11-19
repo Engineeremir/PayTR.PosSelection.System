@@ -1,0 +1,87 @@
+version: '3.8'
+
+services:
+  paytr.shared.database:
+    image: postgres
+    container_name: paytr.shared.database
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=postgres
+    networks:
+      - paytr-shared-network
+    volumes:
+      - ./.containers/shared-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  paytr.shared.vault:
+    image: hashicorp/vault:latest
+    container_name: paytr.shared.vault
+    restart: unless-stopped
+    ports:
+      - "8200:8200"
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: myroottoken
+      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+      VAULT_ADDR: http://0.0.0.0:8200
+    cap_add:
+      - IPC_LOCK
+    volumes:
+      - ./.containers/shared-vault-data:/vault/data
+      - ./.containers/shared-vault-logs:/vault/logs
+      - ./vault-config:/vault/config
+    command: vault server -dev -dev-root-token-id=myroottoken
+    networks:
+      - paytr-shared-network
+    healthcheck:
+      test: ["CMD", "vault", "status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+  paytr.shared.redis:
+    image: redis:latest
+    container_name: paytr.shared.redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - paytr-shared-network
+    volumes:
+      - ./.containers/shared-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  paytr.posselection.api:
+    image: emirhankalem/paytrposselectionapi:latest
+    container_name: paytr.posselection.api
+    user: root
+    ports:
+      - "8080:8080"
+      - "8081:8081"
+    networks:
+      - paytr-shared-network
+    depends_on:
+      paytr.shared.database:
+        condition: service_healthy
+      paytr.shared.vault:
+        condition: service_healthy
+      paytr.shared.redis:
+        condition: service_healthy
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:8080
+      - ApplicationSettings__EnableSwagger=true
+
+networks:
+  paytr-shared-network:
+    external: true

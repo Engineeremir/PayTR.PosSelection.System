@@ -1,0 +1,9 @@
+# Docker volumes
+.containers/*/
+
+# Logs
+*.log
+
+# Environment files
+.env.local
+.env.*.local
